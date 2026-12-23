@@ -53,7 +53,10 @@ jobs:
       # rebuild is a no-op unless the data or the plotting code actually changed.
       - name: Figures regenerate from the committed CSVs, byte for byte
         if: matrix.python == '3.12'
+        # Matplotlib writes its version into every file and fontTools embeds the fonts of the
+        # PDFs, so the check runs with the releases that drew the committed figures.
         run: |
+          pip install matplotlib==3.11.1 fonttools==4.64.0
           python paper/figures.py
           git diff --exit-code -- paper/figures
 
