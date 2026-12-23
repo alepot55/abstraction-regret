@@ -1,180 +1,304 @@
 # abstraction-regret
 
-**Where does a GPU DSL's abstraction actually cost you? Measured on automata, across four DSLs,
-at a fixed algorithm.**
+The same finite automata, with the same algorithm, in four GPU languages, timed against CUDA.
 
-This is the research artifact for *The Two Faces of Abstraction Regret: Control-Flow and
-Memory-Layout Limits of GPU DSLs on Irregular Automata* (IEEE HPEC 2026). It contains the
-framework, the CPU reference oracle every GPU kernel is validated against, the measurement
-drivers, the versioned result CSVs, and the figure generator.
+<p><picture>
+  <source media="(min-width: 1012px) and (prefers-color-scheme: dark)" srcset=".github/readme/languages-wide-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/languages-narrow-dark.svg">
+  <source media="(min-width: 1012px)" srcset=".github/readme/languages-wide-light.svg">
+  <img src=".github/readme/languages-narrow-light.svg" alt="Time relative to CUDA: NVIDIA Warp 0.85 to 0.9, CUDA 1, Gluon 2.7, Triton 6 to 8. Warp and CUDA code is for a thread, Gluon and Triton code for a tile.">
+</picture></p>
 
-The Python package is called `gpufsm`: it simulates finite automata on the GPU under **CUDA**,
-**Triton**, **NVIDIA Warp** and **Gluon**, holding the algorithm fixed, and measures what each
-abstraction precludes.
+One square is the time CUDA takes on an RTX 4070, and grey is the range. A tile is a block of data that a
+group of threads works through together. Triton runs at its default settings. The paper calls this ratio
+abstraction regret.
 
-## The finding
+This is the artifact of
+[The Two Faces of Abstraction Regret: Control-Flow and Memory-Layout Limits of GPU DSLs on Irregular Automata](https://doi.org/10.1109/HPEC72120.2026.11802060),
+by Alessandro Potenza, IEEE HPEC 2026. It has the kernels, the CPU reference they are checked against,
+the measurement scripts and the measured data. The Python package is called `gpufsm`.
 
-Arrange the four DSLs on a 2x2 of *abstraction height* against *execution paradigm*, and the
-cost tracks the **column**, not the row.
+## Try it without a GPU
 
-| | thread / SIMT | tile / SPMD |
-|---|---|---|
-| **low-level** | CUDA — 1x (baseline) | Gluon — cannot express the kernel |
-| **high-level** | NVIDIA Warp — 0.8-0.9x | Triton — 6-8x |
-
-Warp's range is measured throughput, not a model fit: 0.90x on the single-seed sweep and 0.85x
-median over five random-NFA seeds. **The committed file needs re-running.** Its driver timed a zero-divergence input batch and included four (size, seed) points whose automaton accepts before reading a byte -- where the 3.34x maximum comes from. Both are fixed; see `docs/THREATS.md`. Read the 0.8-0.9x as the range the two
-independent measurements agree on, and the tail as not yet established.
-
-Two workloads pin down two faces of the same cause. NFA simulation is control-flow-bound; DFA
-simulation is memory-bound. Triton pays on **both**, which is what rules out "it is the
-workload" and leaves "it is the execution model". The named missing primitive is scalar,
-data-dependent per-element work inside a tile.
-
-Gluon is the control that makes this falsifiable rather than a story: it shares Triton's
-compiler stack and only *adds* layout and shared-memory control, so if the kernel were
-expressible-but-untuned, Gluon would express it. `scripts/gluon_probe.py` is that experiment,
-and it exits 1 the day Gluon compiles the kernel (and 3, not 0, when it could not be run
-at all -- a falsifiable claim needs its negative and its "not tested" to differ).
-
-## Install
+You need Python 3.10 or later and a C++ compiler.
 
 ```bash
-pip install -e ".[dev]"                                  # core (CPU) + dev tools, no GPU needed
-pip install -e ".[dev,triton,warp]"                      # + the Triton and Warp backends (needs a GPU)
-pip install -e "." --config-settings=cmake.define.GPUFSM_BUILD_CUDA=ON   # + the CUDA extension
+git clone https://github.com/alepot55/abstraction-regret
+cd abstraction-regret
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev,paper]"
+
+# 1428 passed, 25 deselected
+pytest -m "not gpu" -q
+
+# draws six figures from the CSVs
+python paper/figures.py
 ```
 
-The build is **graceful**: with no CUDA toolkit or GPU the extension is skipped and the package
-still installs and runs on CPU. A backend that cannot load reports as unavailable rather than
-disappearing, so `gpufsm env` always tells you what you actually have.
+## What runs
 
-## Quickstart
+<p><picture>
+  <source media="(min-width: 1012px) and (prefers-color-scheme: dark)" srcset=".github/readme/automaton-wide-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/automaton-narrow-dark.svg">
+  <source media="(min-width: 1012px)" srcset=".github/readme/automaton-wide-light.svg">
+  <img src=".github/readme/automaton-narrow-light.svg" alt="The text: a car at the arc, a cart. Ten rows, one for each letter of cat, cart and art. Squares turn black while the text spells the start of a word, and at the last character cart and art are found.">
+</picture></p>
+
+An example, computed with `gpufsm`: it looks for cat, cart and art at once. A row is a state, a column a
+character. Black is an active state, green a word found.
+
+- **NFA**, the automaton above. Several states can be active, so the work depends on the text.
+- **DFA**, the other kind. One state is active, and each character is one read from a table, which in the
+  measurements takes from 1 to 128 MB.
+
+Every language gets the same automaton in the same arrays and runs the same algorithm. A kernel is timed
+only after its answers and match lengths agree with the CPU reference.
+
+## Results
+
+Median time relative to CUDA. Under 1 is faster than CUDA, and an empty cell was not measured.
+
+| | Warp | Gluon | Triton |
+| --- | --- | --- | --- |
+| NFA, RTX 4070 | 0.85 to 0.9 | 2.7 | 6 to 8 |
+| NFA, A100 | 0.80 to 0.83 | | 3.2 |
+| DFA, RTX 4070, as in the paper | 1.4 to 2.3 | | 5 to 13 |
+| DFA, A100, all reading the same bytes | 1.2 to 1.5 | | 1.3 to 1.5 |
+
+Sources, by row: [`sweep_techniques.csv`](paper/data/sweep_techniques.csv) and
+[`regret_multiseed_rtx4070.csv`](paper/data/regret_multiseed_rtx4070.csv),
+[`regret_a100.csv`](paper/data/regret_a100.csv),
+[`dfa_regret_rtx4070.csv`](paper/data/dfa_regret_rtx4070.csv),
+[`dfa_latch_a100.csv`](paper/data/cross_arch/dfa_latch_a100.csv). Gluon is from table 2 of the paper.
+
+**The paper's reading.** Warp and Triton are both high-level Python, CUDA and Gluon both low-level. On the NFA
+the cost follows what the code is written for, a thread or a tile. What the paper finds missing in the tile
+languages is a read by a single thread inside a tile, at an address that depends on the data.
+
+**Gluon** is Triton's lower-level frontend. Its kernel and its CSV are not in this repository, so its number
+cannot be measured again from here. `scripts/gluon_probe.py` and some pages of `docs/` still say that
+Gluon cannot express the kernel, and the paper corrects them: what fails in the probe is its own last
+`gl.store`, and the loop it asks about compiles.
+
+**With a faster algorithm** the gap stays. A worklist visits only the active states: at 32 and 64 states CUDA
+reaches 164 to 170 gigabits per second and Triton 24 to 25, about 7 times less.
+
+### On the DFA, most of Triton's gap is reading past the match
+
+<p><picture>
+  <source media="(min-width: 1012px) and (prefers-color-scheme: dark)" srcset=".github/readme/control-wide-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/control-narrow-dark.svg">
+  <source media="(min-width: 1012px)" srcset=".github/readme/control-wide-light.svg">
+  <img src=".github/readme/control-narrow-light.svg" alt="Time relative to CUDA on an A100, for tables of 1, 4, 16 and 64 MB. Texts that match early: Triton 3.65, 3.31, 3.15 and 2.04, Warp 2.05, 2.09, 2.01 and 1.63. Texts that never match: Triton 1.45, 1.46, 1.36 and 1.33, Warp 1.30, 1.46, 1.44 and 1.18.">
+</picture></p>
+
+Time relative to CUDA on an A100, by size of the table. One block is the time CUDA takes.
+
+The paper reports 5 to 13 for Triton here. In that measurement every text matched after about 50 of its 1,024
+bytes, where CUDA and Warp stop and the Triton kernel does not. When no text matches, Triton and Warp are
+within 13 percent of each other, so the DFA is no evidence that writing for a tile costs time. The NFA is. This
+control ran after the paper, on an A100 and not yet on the RTX 4070.
+
+## Limits
+
+- **Triton's defaults.** A Triton program gets 4 warps, and in these kernels all four repeat the work of one
+  text. With one warp the worklist kernel runs
+  [2.8 to 3.7 times faster](https://alepot55.github.io/alepot55/projects/gpufsm/). That measurement is not in
+  this repository.
+- **Small automata.** On the NFA, Warp and Gluon were compared at up to 64 states and Triton at up to 500.
+- **Not a fast engine.** On six real automata from ANMLZoo, with up to 48,005 states, the best kernel does
+  0.003 to 4.5 gigabits per second. The study measures a ratio at a fixed algorithm.
+- **Measured, not derived.** The ratio needs the CUDA kernel, written by hand, as its reference.
+
+<details>
+<summary>All the threats to validity, with their status</summary>
+
+[`docs/THREATS.md`](docs/THREATS.md) has the evidence for 1 to 11, with file and line. 12 and 13 are not in it yet.
+
+1. **The Triton kernels do not leave the input loop early.** CUDA and Warp do. On the DFA it explains most of
+   the gap, as the figure above shows. On the NFA the texts are read almost whole (202 to 254 of 256 bytes),
+   and the effect is 1.0 to 1.3 times. Measured on an A100, still to run on the RTX 4070.
+2. **The L2 cache of the RTX 4070 was assumed to be 6 MB. It is 36.** Fixed: the code reads it from the device,
+   and the paper does not attribute the peak of CUDA's DFA curve to the cache.
+3. **Triton keeps the active states in global memory, CUDA and Warp in registers.** Answered: Triton's worklist
+   keeps them in a register, and the ratio is the same (7.0 and 6.5 at 32 and 64 states, against 6.9 and 6.3).
+4. **Two scripts were fixed after their CSV was measured.** Both need a new run.
+   `regret_multiseed_rtx4070.csv` used one repeated text, so all threads took the same path, and 4 of its 15
+   automata accept before reading a byte. That is where its 3.34 for Warp comes from, so use its medians. Open.
+   `scalar_ablation_rtx4070.csv` compares kernels that differ in arithmetic too: its 16 times is an upper bound. Open.
+5. **The shared-memory test stops at 1,536 states.** There it changes nothing (0.99 to 1.10 times). Larger
+   automata are untested. Open.
+6. **`run_batch` builds a new executor at every call.** No effect on the published times, which cover the
+   kernel only.
+7. **`multistream_async` is timed end to end,** the others on the kernel only. The bias, about 6 percent, is
+   against it. Open.
+8. **Warp is timed with the host clock,** the others with CUDA events. About 0.1 percent of the shortest
+   measurement.
+9. **A green `pytest -m gpu` can mean that nothing ran,** because a missing backend is skipped. Fixed:
+   `scripts/oracle_gate.py` fails instead, and every script that times an automaton first checks it against the
+   CPU reference.
+10. **Throughput is far from the state of the art.** By design: the algorithm is simple enough to write in four
+    languages.
+11. **Four CSVs were condensed by hand** from the output of a script or of the profiler.
+    [`paper/data/README.md`](paper/data/README.md) says which, and what the hand did.
+12. **Triton runs with its default of 4 warps.** `num_warps` is never set in `src/gpufsm/backends/triton/`. Open.
+13. **The Gluon kernel and its CSV are missing here,** and `docs/` still has the earlier claim. Open.
+
+</details>
+
+## Measure it again
+
+You need an NVIDIA GPU and the CUDA toolkit.
+
+```bash
+pip install -e ".[dev,triton,warp]" --config-settings=cmake.define.GPUFSM_BUILD_CUDA=ON
+
+# what was built, and why the rest was not
+gpufsm env
+
+# every kernel against the CPU reference
+python scripts/oracle_gate.py --require cuda,triton,warp
+
+# the NFA on your GPU
+python scripts/sweep_techniques.py --out sweep.csv
+```
+
+Without a CUDA compiler the install still succeeds and leaves the CUDA kernels out. Run the gate first: it
+fails when a language is missing, while `pytest -m gpu` skips it and passes. Its last full run, on an A100,
+checked 18 kernels.
+
+The RTX 4070 numbers were taken with Triton 3.5.1, Warp 1.14, PyTorch 2.9 and CUDA toolkit 13. `pip` installs
+newer versions. On another GPU expect the same order, with other ratios (Triton takes 3.2 times as long as CUDA
+on an A100) and another throughput.
+
+<details>
+<summary>Every claim, its command and its data</summary>
+
+Run from the root of the repository. The CSVs are in `paper/data/`. A script refuses to overwrite a CSV
+measured on another GPU: give it `--out`.
+
+| Claim | Command | Data |
+| --- | --- | --- |
+| Throughput by kernel and size, NFA | `python scripts/sweep_techniques.py` | `sweep_techniques.csv` |
+| The ratio over 5 seeds and 3 sizes | `python scripts/regret_multiseed.py` | `regret_multiseed_rtx4070.csv` (needs a new run) |
+| Throughput by table size, DFA | `python scripts/sweep_dfa.py` | `dfa_regret_rtx4070.csv` |
+| DFA when every kernel reads the same bytes | `python scripts/dfa_latch_control.py` | `cross_arch/dfa_latch_a100.csv` |
+| NFA ratio and DFA curve on an A100 | `python scripts/second_gpu.py --profile rich` | `regret_a100.csv`, `dfa_knee_a100.csv`, `dfa_knee_rich_a100.csv` |
+| Tile against scalar code inside Triton | `python scripts/ablate_scalar_control.py` | `scalar_ablation_rtx4070.csv` |
+| One warp per text against one thread | `python scripts/bench_worklist_warp.py` | `worklist_warp_rtx4070.csv`, `worklist_warp_batch_rtx4070.csv` |
+| Shared memory changes nothing | `python scripts/bench_worklist_shared.py` | `worklist_shared_rtx4070.csv` |
+| Six real automata from ANMLZoo | `python scripts/run_anmlzoo.py` | `real_automata_throughput_rtx4070.csv` |
+| Cost model, fit | `python scripts/calibrate_costmodel.py` | `costmodel_rtx4070.csv` |
+| Cost model, prediction (no GPU) | `python scripts/validate_costmodel.py` | printed |
+| Profiler counters | `ncu` on `scripts/profile_target.py`, see [`docs/PROFILING.md`](docs/PROFILING.md) | `nsight_rtx4070.csv` |
+| The six figures (no GPU) | `python paper/figures.py` | `paper/figures/` |
+
+Three things that go wrong:
+
+- `GPUFSM_BUILD_CUDA=ON` as an environment variable does nothing. Use the `--config-settings` above.
+- A CUDA toolkit newer than the driver rejects embedded PTX, so the build targets fixed architectures (Turing
+  to Ada). For another GPU set `CMAKE_CUDA_ARCHITECTURES` with the `-real` suffix.
+- Warp sometimes fails at start with CUDA error 716, which spoils the whole process. Run the script again.
+
+[`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) has the long version, and
+[`docs/ARTIFACT_APPENDIX.md`](docs/ARTIFACT_APPENDIX.md) the check-list for artifact evaluation.
+
+</details>
+
+## Use the package
 
 ```python
-from gpufsm import NFABuilder, Backend, run, run_batch, benchmark, random_dfa
+from gpufsm import Backend, NFABuilder, random_dfa, run, run_batch
 
 b = NFABuilder()
-s0 = b.add_state(); s1 = b.add_state(accept=True)
-b.set_start(s0); b.add_transition(s0, "a", s1)
-nfa = b.build()
+s0, s1 = b.add_state(), b.add_state(accept=True)
+b.set_start(s0)
+b.add_transition(s0, "a", s1)
 
-run(nfa, b"a", backend=Backend.CPU)          # Result(accepted=True, match_len=1, ...)
-benchmark(nfa, b"a" * 4096, repeats=10)      # BenchmarkStats
+r = run(b.build(), b"a")        # on the CPU reference
+print(r.accepted, r.match_len)  # True 1
 
-dfa = random_dfa(4096, seed=0)               # the memory-bound face, same API
-run_batch(dfa, [b"abc", b"xyz"], backend=Backend.CUDA)
+# a table of 4 MB; the backend can be CUDA, TRITON or WARP
+dfa = random_dfa(4096, seed=0)
+run_batch(dfa, [b"abc", b"xyz"], backend=Backend.CPU)
 ```
 
 ```bash
-gpufsm env        # environment + available backends, per automaton kind
-gpufsm list       # every registered (kind, backend, technique)
-gpufsm verify     # every registered NFA technique against the CPU reference
+# every kernel available here, by language
+gpufsm list
+
+# the NFA kernels against the CPU reference
+gpufsm verify
+
+# time one kernel, or all of them
 gpufsm bench --backend cpu --size 4096 --repeats 10
+gpufsm sweep --out sweep.csv
 ```
 
-## Design
+<details>
+<summary>The kernels, and how to add one</summary>
 
-Four invariants carry the study. Each is one place in the code, on purpose.
+| | NFA | DFA |
+| --- | --- | --- |
+| CPU | `reference`, `bitmap` | `reference` |
+| CUDA | `dense`, `bitpacked`, `multistream`, `multistream_shared`, `multistream_async`, `worklist`, `worklist_global`, `worklist_warp`, `worklist_shared`, `worklist_compact` | `gather` |
+| Triton | `dense`, `bitpacked`, `multistream`, `worklist` | `gather` |
+| Warp | `multistream` | `gather` |
 
-- **One API** — `gpufsm.api`: `run`, `run_batch`, `benchmark`. NFAs and DFAs both go through it;
-  the automaton's type selects the kind, so there is no second entry point to keep in sync.
-- **One extension point** — `gpufsm.core.registry`: a backend or a technique is one module plus
-  one `@register(Kind, Backend, "name")` line, with `default=True` on the one technique the
-  backend uses when the caller names none. Nothing dispatches on a hand-parsed string.
-- **One oracle** — `gpufsm.reference`: a CPU simulator with latch-first-match semantics. Every
-  backend reproduces its `(accepted, match_len)` bit-for-bit, and every driver that reports an
-  automaton throughput calls `gpufsm.bench.oracle.require` before timing anything.
-- **One harness** — `gpufsm.bench`: the random automata, the timing statistics, the CSV schema.
-  The drivers under `scripts/` are thin, so two measurements cannot disagree about what a
-  "median throughput" is.
+The numbers above compare `multistream`, which scans every state, and `gather`. Pass a name as `technique=`.
 
-The fairness protocol that makes the number an *abstraction* cost rather than an algorithmic
-one: every backend consumes the same CSR automaton and implements the same algorithm, with
-kernels structurally mirrored from one specification. Across a comparison only the DSL varies;
-within a DSL the *technique* varies and the best is reported. Regret is defined at a fixed
-algorithm, so letting each DSL pick its own would measure algorithmic redesign instead.
+A new kernel is one module with one `@register(Kind, Backend, "name")` line. It must return the same
+`(accepted, match_len)` as `gpufsm.reference`. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Layout
+</details>
+
+<details>
+<summary>Where things are</summary>
 
 | Path | What |
-|---|---|
-| `src/gpufsm/core/` | automata, CSR representation, bit-packing, the registry, result types |
-| `src/gpufsm/reference.py` | the oracle: `simulate` (NFA) and `simulate_dfa` (DFA) |
-| `src/gpufsm/api.py` | the public entry points |
-| `src/gpufsm/backends/` | one module per technique: `cpu`, `cuda/` (+ `native/*.cu`), `triton/`, `warp/` |
-| `src/gpufsm/bench/` | the shared harness: generators, timing, oracle gate, CSV schema |
-| `src/gpufsm/io/` | the ANML parser and the checksum-pinned dataset fetcher |
-| `tests/` | CPU suite plus GPU-marked tests; `test_golden.py` pins the oracle's verdicts |
-| `scripts/` | the measurement drivers, one per published claim |
-| `paper/data/` | the committed result CSVs, with their provenance in `paper/data/README.md` |
-| `paper/figures.py` | regenerates every figure from those CSVs, with no GPU |
-| `docs/` | [architecture](docs/ARCHITECTURE.md), [threats](docs/THREATS.md), methodology, the claim-to-command map, the artifact appendix |
+| --- | --- |
+| `src/gpufsm/core/` | automata, arrays, bit packing, registry, result types |
+| `src/gpufsm/reference.py` | the CPU reference: `simulate` and `simulate_dfa` |
+| `src/gpufsm/api.py` | `run`, `run_batch`, `benchmark` |
+| `src/gpufsm/backends/` | the kernels: `cpu.py`, `cuda/`, `triton/`, `warp/` |
+| `src/gpufsm/bench/` | random automata, timing, the check against the reference, CSV files |
+| `src/gpufsm/io/` | the ANML parser and the ANMLZoo download |
+| `scripts/` | one script per measurement |
+| `paper/data/` | the measured CSVs, and [where each comes from](paper/data/README.md) |
+| `paper/figures.py` | draws the six figures |
+| `tests/` | the CPU suite, and the tests marked `gpu` |
+| `docs/` | [architecture](docs/ARCHITECTURE.md), [method](docs/METHODOLOGY.md), [threats](docs/THREATS.md), [reproducibility](docs/REPRODUCIBILITY.md), [cost model](docs/RESULTS_COSTMODEL.md), [kernel experiments](docs/KERNEL_EXPERIMENTS.md) |
 
-## Reproducing
+</details>
 
-Figures and the correctness suite need **no GPU**:
+Later work: [triton-perlane-retire](https://github.com/alepot55/triton-perlane-retire), a compiler pass that lets
+each thread of a Triton tile leave a loop on its own.
 
-```bash
-pytest -m "not gpu" -q     # the whole CPU suite: oracle semantics, the bit-packed spec,
-                           # the generators, the ANML loader, input validation, and the
-                           # contracts on the committed CSVs
-python paper/figures.py    # every figure in the paper, from the committed CSVs
+## Cite
+
+```bibtex
+@inproceedings{potenza2026abstractionregret,
+  author    = {Potenza, Alessandro},
+  title     = {The Two Faces of Abstraction Regret: Control-Flow and Memory-Layout
+               Limits of {GPU} {DSLs} on Irregular Automata},
+  booktitle = {2026 IEEE High Performance Extreme Computing Conference (HPEC)},
+  year      = {2026},
+  pages     = {1--7},
+  doi       = {10.1109/HPEC72120.2026.11802060}
+}
 ```
 
-Reproducing the *measurements* needs a CUDA device. The claim-to-command map is
-[`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) and the artifact check-list is
-[`docs/ARTIFACT_APPENDIX.md`](docs/ARTIFACT_APPENDIX.md). The one command that matters most:
+To cite the software, use [`CITATION.cff`](CITATION.cff). The text of the paper is on IEEE Xplore, not here.
 
-```bash
-python scripts/oracle_gate.py --require cuda,triton,warp
-```
+## Origin
 
-It walks the registry and checks every registered technique against the CPU reference. It is
-strict on purpose: a `pytest -m gpu` run degrades to a silent pass when a backend failed to
-build, because a skip counts as a pass. `oracle_gate.py` treats an expected-but-absent backend
-as a failure and refuses to exit 0 having checked nothing.
+The work began in 2025 as a course project for Advanced Computer Architectures at Politecnico di Milano. Davide
+Conficconi and Filippo Del Nero (NECST Laboratory, DEIB) proposed the research idea, supervised the project
+and guided the drafts that followed it. Alessandro Potenza carried it out with Francesco Poloni, starting from
+automata code shared by Filippo Del Nero. The code in this repository was written for the HPEC study.
 
-## What this artifact does not claim
+## Licence
 
-Stated here rather than left for a reader to discover:
-
-- **Absolute throughput is not state of the art.** On real ANMLZoo automata the engine is
-  sub-Gbps to a few Gbps. The study measures a *ratio* between DSLs at a fixed algorithm; the
-  algorithm itself is deliberately simple so that it can be mirrored across four languages.
-- **The regret is measured, not derived.** The hand-written CUDA baseline calibrates the number.
-  What is answerable without it is the *direction*: whether an IR can express the needed
-  primitive is decidable from the IR alone.
-- **Some committed CSVs were condensed by hand** from a driver's output into a plotting schema.
-  Which ones, and what the hand step did, is recorded in [`paper/data/README.md`](paper/data/README.md).
-- **The Triton kernels run the full input where CUDA and Warp exit at the first match.**
-  Immaterial on the NFA face, and a live confound on the DFA face. Written up in
-  [`docs/THREATS.md`](docs/THREATS.md), which is the first thing to read before trusting a
-  number here.
-- **The GPU test suite does not cover every registered technique.** `scripts/oracle_gate.py`
-  does; `pytest -m gpu` does not, and the gap is listed in `docs/REPRODUCIBILITY.md`.
-
-## Origin and acknowledgments
-
-This work grew out of a 2025 Advanced Computer Architectures course project at Politecnico di
-Milano, whose research idea was proposed by Davide Conficconi and Filippo Del Nero (NECST
-Laboratory, DEIB), who supervised the project and guided the drafts that followed it. The project
-was carried out by Alessandro Potenza with Francesco Poloni, starting from automata code shared by
-Filippo Del Nero. The code in this repository was written for the HPEC study.
-
-## Citing
-
-If you use this work, cite the HPEC 2026 paper; [`CITATION.cff`](CITATION.cff) carries both the
-paper and the software record. The manuscript itself is not redistributed here — see the IEEE
-Xplore record.
-
-## Contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). The short version: `ruff`, `mypy` and the CPU suite
-must be green before a commit, and a new backend or technique is one module plus one `@register`
-line.
-
-## License
-
-MIT — see [`LICENSE`](LICENSE). The ANMLZoo automata are fetched on demand from the public
-`jackwadden/ANMLZoo` mirror and are not redistributed here; each download is SHA-256 verified.
+[MIT](LICENSE). The ANMLZoo automata are not included: they are downloaded from
+[jackwadden/ANMLZoo](https://github.com/jackwadden/ANMLZoo) when a script needs them, and each file is checked
+by SHA-256.
