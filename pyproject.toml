@@ -7,7 +7,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "gpufsm"
-version = "0.1.0"
+version = "1.0.0"
 description = "Measuring what a GPU DSL forecloses at a fixed algorithm: CUDA, Triton, NVIDIA Warp and Gluon on NFA and DFA simulation."
 readme = "README.md"
 requires-python = ">=3.10"

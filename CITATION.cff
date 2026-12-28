@@ -17,7 +17,7 @@ authors:
     given-names: Alessandro
     email: ap.alessandro.potenza@gmail.com
     orcid: "https://orcid.org/0009-0004-6106-139X"
-version: 0.1.0
+version: 1.0.0
 license: MIT
 repository-code: "https://github.com/alepot55/abstraction-regret"
 url: "https://github.com/alepot55/abstraction-regret"

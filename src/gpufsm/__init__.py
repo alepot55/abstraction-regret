@@ -34,7 +34,7 @@ from .core.registry import (
 from .core.result import BenchmarkStats, Result
 from .reference import simulate, simulate_dfa
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "ANY_SYMBOL",

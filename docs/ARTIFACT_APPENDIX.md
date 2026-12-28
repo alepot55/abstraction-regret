@@ -28,7 +28,7 @@ are from an RTX 4070 (sm_89), cross-validated on an A100-80GB.
 - **Output:** CSVs in `paper/data/`, figures in `paper/figures/`, pass/fail from `pytest` and
   `scripts/oracle_gate.py`.
 - **Disk / time:** < 100 MB checked out; CPU suite ~2 s; the GPU sweeps a few minutes on one GPU.
-- **Public:** yes, MIT. **Archived DOI:** to be minted at the first tagged release.
+- **Public:** yes, MIT. **Archived DOI:** on Zenodo, one for each release from v1.0.0.
 
 ## Installation
 
