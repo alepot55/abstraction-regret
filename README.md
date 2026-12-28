@@ -288,7 +288,9 @@ each thread of a Triton tile leave a loop on its own.
 }
 ```
 
-To cite the software, use [`CITATION.cff`](CITATION.cff). The text of the paper is on IEEE Xplore, not here.
+To cite the software, use [`CITATION.cff`](CITATION.cff) or its DOI on Zenodo,
+[10.5281/zenodo.25731467](https://doi.org/10.5281/zenodo.25731467), which leads to the latest version.
+The text of the paper is on IEEE Xplore, not here.
 
 ## Origin
 
