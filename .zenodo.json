@@ -1,0 +1,33 @@
+{
+  "title": "abstraction-regret: finite automata in CUDA, Triton, NVIDIA Warp and Gluon, with the same algorithm",
+  "description": "Artifact of the paper \"The Two Faces of Abstraction Regret: Control-Flow and Memory-Layout Limits of GPU DSLs on Irregular Automata\", IEEE HPEC 2026. It has the CUDA, Triton and NVIDIA Warp kernels, the CPU reference they are checked against, the measurement scripts and the measured data.",
+  "upload_type": "software",
+  "license": "MIT",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Potenza, Alessandro",
+      "orcid": "0009-0004-6106-139X"
+    }
+  ],
+  "keywords": [
+    "GPU",
+    "finite automata",
+    "NFA",
+    "DFA",
+    "CUDA",
+    "Triton",
+    "NVIDIA Warp",
+    "Gluon",
+    "domain-specific languages",
+    "performance portability"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.1109/HPEC72120.2026.11802060",
+      "relation": "isSupplementTo",
+      "resource_type": "publication-conferencepaper",
+      "scheme": "doi"
+    }
+  ]
+}

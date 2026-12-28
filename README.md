@@ -76,9 +76,8 @@ the cost follows what the code is written for, a thread or a tile. What the pape
 languages is a read by a single thread inside a tile, at an address that depends on the data.
 
 **Gluon** is Triton's lower-level frontend. Its kernel and its CSV are not in this repository, so its number
-cannot be measured again from here. `scripts/gluon_probe.py` and some pages of `docs/` still say that
-Gluon cannot express the kernel, and the paper corrects them: what fails in the probe is its own last
-`gl.store`, and the loop it asks about compiles.
+cannot be measured again from here. `python scripts/gluon_probe.py` shows without a GPU which loops
+Gluon compiles: one with bounds read from memory does, one of its own for each lane of a tile does not.
 
 **With a faster algorithm** the gap stays. A worklist visits only the active states: at 32 and 64 states CUDA
 reaches 164 to 170 gigabits per second and Triton 24 to 25, about 7 times less.
@@ -113,7 +112,7 @@ control ran after the paper, on an A100 and not yet on the RTX 4070.
 <details>
 <summary>All the threats to validity, with their status</summary>
 
-[`docs/THREATS.md`](docs/THREATS.md) has the evidence for 1 to 11, with file and line. 12 and 13 are not in it yet.
+[`docs/THREATS.md`](docs/THREATS.md) has the evidence, with file and line.
 
 1. **The Triton kernels do not leave the input loop early.** CUDA and Warp do. On the DFA it explains most of
    the gap, as the figure above shows. On the NFA the texts are read almost whole (202 to 254 of 256 bytes),
@@ -142,7 +141,7 @@ control ran after the paper, on an A100 and not yet on the RTX 4070.
 11. **Four CSVs were condensed by hand** from the output of a script or of the profiler.
     [`paper/data/README.md`](paper/data/README.md) says which, and what the hand did.
 12. **Triton runs with its default of 4 warps.** `num_warps` is never set in `src/gpufsm/backends/triton/`. Open.
-13. **The Gluon kernel and its CSV are missing here,** and `docs/` still has the earlier claim. Open.
+13. **The Gluon kernel and its CSV are missing here.** Open.
 
 </details>
 
@@ -190,6 +189,7 @@ measured on another GPU: give it `--out`.
 | Six real automata from ANMLZoo | `python scripts/run_anmlzoo.py` | `real_automata_throughput_rtx4070.csv` |
 | Cost model, fit | `python scripts/calibrate_costmodel.py` | `costmodel_rtx4070.csv` |
 | Cost model, prediction (no GPU) | `python scripts/validate_costmodel.py` | printed |
+| What Gluon compiles (no GPU) | `python scripts/gluon_probe.py` | printed |
 | Profiler counters | `ncu` on `scripts/profile_target.py`, see [`docs/PROFILING.md`](docs/PROFILING.md) | `nsight_rtx4070.csv` |
 | The six figures (no GPU) | `python paper/figures.py` | `paper/figures/` |
 

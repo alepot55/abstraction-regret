@@ -79,7 +79,7 @@ residual 1.3-1.5x is not a paradigm cost: it is an advantage of hand-written CUD
 Python DSL shares. The two-faced structure of the argument -- a DSL that pays on one face might
 be the workload, one that pays on both pays for its execution model -- loses the second face as
 evidence about paradigm. What still carries it: the NFA face (6-8x, unchanged and reproduced in
-direction on an A100), the Gluon expressibility control, and the intra-Triton scalar ablation.
+direction on an A100), the Gluon kernel of the paper (2.7x), and the intra-Triton scalar ablation.
 
 **Still to do:** this is an A100 and the paper's DFA numbers are from an RTX 4070, where the
 reported regret is 5-13x rather than the 2-3.7x seen here. The *within-run* comparison between
@@ -256,3 +256,17 @@ to run an automaton on a GPU.
 The A100 cross-architecture files and the Nsight counters were transcribed from a driver's or
 a profiler's output into a plotting schema. Which ones, and what the hand step did, is in
 [`../paper/data/README.md`](../paper/data/README.md).
+
+## 12. Triton runs with its default of 4 warps — **open**
+
+`num_warps` is never set in `src/gpufsm/backends/triton/`, so every Triton program gets four warps,
+and in these kernels all four repeat the work of one text. Gluon was run with one. Part of the
+distance between the two is therefore the number of warps and not the language. What is needed is
+the technique sweep on Triton with `num_warps=1`.
+
+## 13. The Gluon kernel and its CSV are not in this repository — **open**
+
+The 2.7 of Gluon is from Table II of the paper and cannot be measured again from here. The pages
+that said Gluon cannot express the kernel were corrected in December 2026, and
+`scripts/gluon_probe.py` now shows, without a GPU, which loops Gluon compiles
+([`DSL_EXPRESSIVENESS.md`](DSL_EXPRESSIVENESS.md)).

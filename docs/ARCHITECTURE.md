@@ -87,8 +87,8 @@ The worklist family is where the thesis lives. Triton *can* express it — `libd
 inside a `while`, with a frontier-based epsilon closure — which is what separates
 expressiveness from efficiency: Triton expresses the right algorithm and still pays a large
 constant, so the cost is the execution paradigm rather than a missing algorithm. Gluon, on
-the same compiler stack with *more* layout control, cannot express it at all
-(`scripts/gluon_probe.py`).
+the same compiler stack, expresses the full scan at 2.7 times CUDA in the paper; its kernel is not
+in this repository. `scripts/gluon_probe.py` shows which loops it compiles.
 
 ### CUDA translation units
 

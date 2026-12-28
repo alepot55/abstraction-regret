@@ -1,92 +1,134 @@
-"""Falsifiable probe: can Gluon express the NFA CSR inner loop?  (Answer: no.)
+"""What Gluon can and cannot express of the NFA inner loop, without a GPU.
 
-This is the *controlled* half of the Triton<->Gluon attribution in the paper. Triton and
-Gluon share the same MLIR compiler stack; Gluon only *adds* explicit layout/shared-memory
-control (it does not remove any tuning lever). So if Gluon still cannot express the kernel,
-the binding constraint cannot be "Triton wasn't tuned/laid-out right" — it is the
-tile/SPMD execution paradigm's lack of a **scalar element load**, which the data-dependent
-CSR traversal `for k in range(row_ptr[s], row_ptr[s+1])` requires.
+The loop over the transitions of one state is ``for k in range(row_ptr[s], row_ptr[s + 1])``,
+and its bounds are values read from memory. This script compiles three kernels to PTX with
+the Triton wheel. It launches nothing, so it needs neither a GPU nor PyTorch:
 
-Run on a CUDA box with Triton's experimental Gluon frontend:
-
+    pip install triton
     python scripts/gluon_probe.py
 
-Expected: the kernel fails to compile because `gl.load` returns a layout-typed tensor
-(a block), never a Python scalar int, so it cannot drive `range(...)`. The *failure to
-compile* IS the positive result.
+    scalar-loop   the loop above, on scalars, one text per program       must compile
+    tile-store    the same loop, with a tile stored through a scalar
+                  pointer after it                                       must be refused
+    lane-loop     each lane of a tile reads its own bounds               must be refused
 
-Exit codes, so that "the claim holds" is distinguishable from "nothing ran":
+``tile-store`` is the kernel of the first version of this script. It is refused for its last
+line, the store, and that version read the refusal as proof that the loop itself cannot be
+written. ``scalar-loop`` shows that it can: ``gl.load`` of a scalar pointer returns a scalar.
+``lane-loop`` is what is missing: a tile cannot give each of its lanes its own loop.
 
-    0   CONFIRMED   the kernel failed to compile, for the block-vs-scalar reason
-    1   FALSIFIED   the kernel compiled; the expressibility claim no longer holds
-    2   INCONCLUSIVE it failed for some other reason; read the traceback
-    3   SKIPPED     no Gluon or no CUDA device on this machine
+Exit codes:
 
-Every one of these used to be 0 except FALSIFIED, so an evaluator on a CPU-only box got a
-result indistinguishable from a confirmed one. A falsifiable claim needs its negative and
-its "not tested" to be different values.
+    0   the three kernels behave as listed above
+    1   at least one does not: this version of Triton differs, update docs/DSL_EXPRESSIVENESS.md
+    3   skipped, Gluon is not installed
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
+import tempfile
 
-EXIT_CONFIRMED = 0
-EXIT_FALSIFIED = 1
-EXIT_INCONCLUSIVE = 2
+EXIT_AS_LISTED = 0
+EXIT_DIFFERENT = 1
 EXIT_SKIPPED = 3
+
+# Whether each kernel must compile.
+EXPECTED = {"scalar-loop": True, "tile-store": False, "lane-loop": False}
+
+# An RTX 40 card: sm_89, 32 lanes in a warp.
+SM_ARCH, WARP_SIZE = 89, 32
+
+
+def compile_one(name: str) -> None:
+    """Compile one kernel to PTX. Raises, or aborts the process, when Gluon refuses it."""
+    import triton
+    from triton.backends.compiler import GPUTarget
+    from triton.experimental import gluon
+    from triton.experimental.gluon import language as gl
+    from triton.experimental.gluon._runtime import GluonASTSource
+
+    @gluon.jit
+    def scalar_loop(rowptr, tgt, out, NS: gl.constexpr):
+        acc = gl.load(out)
+        for s in range(NS):
+            lo = gl.load(rowptr + s)
+            hi = gl.load(rowptr + s + 1)
+            for k in range(lo, hi):
+                acc += gl.load(tgt + k)
+        gl.store(out, acc)
+
+    @gluon.jit
+    def tile_store(rowptr, tgt, out, NS: gl.constexpr):
+        layout: gl.constexpr = gl.BlockedLayout([1], [32], [1], [0])
+        acc = gl.zeros([1], gl.int64, layout=layout)
+        for s in range(NS):
+            lo = gl.load(rowptr + s)
+            hi = gl.load(rowptr + s + 1)
+            for k in range(lo, hi):
+                acc += gl.load(tgt + k)
+        gl.store(out, acc)  # a tile through a scalar pointer
+
+    @gluon.jit
+    def lane_loop(rowptr, tgt, out, NS: gl.constexpr):
+        layout: gl.constexpr = gl.BlockedLayout([1], [32], [1], [0])
+        s = gl.arange(0, 32, layout=layout)
+        lo = gl.load(rowptr + s)
+        hi = gl.load(rowptr + s + 1)
+        acc = gl.zeros([32], gl.int64, layout=layout)
+        for k in range(lo, hi):  # 32 lower bounds, 32 upper bounds
+            acc += gl.load(tgt + k)
+        gl.store(out + s, acc)
+
+    kernels = {"scalar-loop": scalar_loop, "tile-store": tile_store, "lane-loop": lane_loop}
+    source = GluonASTSource(
+        fn=kernels[name],
+        signature={"rowptr": "*i32", "tgt": "*i64", "out": "*i64", "NS": "constexpr"},
+        constexprs={"NS": 4},
+    )
+    target = GPUTarget("cuda", SM_ARCH, WARP_SIZE)
+    triton.compile(source, target=target, options={"num_warps": 1})
+
+
+def reason(stderr: str) -> str:
+    """The last line that says something: a Python error, or a failed assertion."""
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    return lines[-1] if lines else "no message"
 
 
 def main() -> int:
     try:
-        import torch
-        from triton.experimental import gluon
-        from triton.experimental.gluon import language as gl
-    except Exception as e:  # pragma: no cover - environment without Gluon
-        print(f"SKIP: Gluon/torch not importable ({type(e).__name__}: {e})")
+        import triton
+        from triton.experimental import gluon  # noqa: F401
+    except ImportError as e:
+        print(f"SKIP: Gluon is not installed ({e})")
         return EXIT_SKIPPED
 
-    @gluon.jit
-    def csr_scan(rowptr, tgt, out, NS: gl.constexpr):
-        # The CSR inner loop's bounds are *loaded* values. In a thread model
-        # (CUDA/Warp) row_ptr[s] is a scalar int that drives the loop. In Gluon,
-        # gl.load returns a layout-typed block — there is no scalar element load.
-        layout: gl.constexpr = gl.BlockedLayout([1], [32], [1], [0])
-        acc = gl.zeros([1], gl.int64, layout=layout)
-        for s in range(NS):
-            lo = gl.load(rowptr + s)  # layout-typed block, NOT a scalar int
-            hi = gl.load(rowptr + s + 1)
-            for _k in range(lo, hi):  # range() needs scalar ints -> cannot lower
-                acc += gl.load(tgt)  # noqa: B909 - intentional minimal body
-        gl.store(out, acc)
-
-    dev = "cuda" if torch.cuda.is_available() else None
-    if dev is None:
-        print("SKIP: no CUDA device")
-        return EXIT_SKIPPED
-
-    rowptr = torch.zeros(8, dtype=torch.int32, device=dev)
-    tgt = torch.zeros(8, dtype=torch.int64, device=dev)
-    out = torch.zeros(1, dtype=torch.int64, device=dev)
-
-    try:
-        csr_scan[(1,)](rowptr, tgt, out, NS=4, num_warps=1)
-    except Exception as e:  # the expected, positive result
-        msg = f"{type(e).__name__}: {e}"
-        print("EXPECTED FAILURE — Gluon cannot express the CSR scalar scan:")
-        print(msg)
-        # Confirm the failure is about block-vs-scalar typing, not an unrelated error.
-        markers = ("block", "scalar", "layout", "Value argument", "pointer")
-        if any(m.lower() in msg.lower() for m in markers):
-            print("\nRESULT: confirmed — no scalar element load (block-typed gl.load).")
-            return EXIT_CONFIRMED
-        print("\nINCONCLUSIVE: failed for a different reason than expected; inspect above.")
-        return EXIT_INCONCLUSIVE
-
-    print("UNEXPECTED: the Gluon kernel compiled. The expressibility claim may no longer")
-    print("hold for this Triton/Gluon version — update docs/DSL_EXPRESSIVENESS.md.")
-    return EXIT_FALSIFIED
+    print(f"Triton {triton.__version__}")
+    as_listed = True
+    with tempfile.TemporaryDirectory(prefix="gluon-probe-") as cache:
+        env = {**os.environ, "TRITON_CACHE_DIR": cache}
+        for name, must_compile in EXPECTED.items():
+            # One process each: Triton 3.5.1 refuses lane-loop by aborting, not by raising.
+            run = subprocess.run(
+                [sys.executable, os.path.abspath(__file__), name],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            compiled = run.returncode == 0
+            as_listed &= compiled == must_compile
+            mark = "as listed" if compiled == must_compile else "DIFFERENT"
+            print(f"{name:12} {'compiled' if compiled else 'refused':9} {mark}")
+            if not compiled:
+                print(f"             {reason(run.stderr)}")
+    return EXIT_AS_LISTED if as_listed else EXIT_DIFFERENT
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) > 1:
+        compile_one(sys.argv[1])
+    else:
+        sys.exit(main())

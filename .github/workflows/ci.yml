@@ -60,6 +60,22 @@ jobs:
           python paper/figures.py
           git diff --exit-code -- paper/figures
 
+  gluon-probe:
+    name: What Gluon compiles is what the docs say
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The version of the paper. The probe compiles to PTX and launches nothing.
+      - name: Compile the three kernels
+        run: |
+          pip install triton==3.5.1
+          python scripts/gluon_probe.py
+
   cuda-syntax:
     name: CUDA sources compile
     runs-on: ubuntu-latest

@@ -85,9 +85,9 @@ excellent. CUDA sits between (full control, but my hand kernel isn't maximally t
 
 **Thesis, sharpened:** the abstraction regret on irregular automata is set by *whether the
 model's execution paradigm can express the workload's control flow + memory layout* — not by
-how "high-level" the DSL looks. This complements the Gluon finding
-(`docs/DSL_EXPRESSIVENESS.md`): Gluon (tile, layout-explicit) cannot express the kernel at
-all, and Triton (tile) expresses it at 10.1× cost, while Warp (thread) is essentially free.
+how "high-level" the DSL looks. Gluon (tile, layout-explicit) was not
+fitted here: the paper measures it at 2.7× CUDA (`docs/DSL_EXPRESSIVENESS.md`). Triton (tile)
+pays 10.1× in this fit, while Warp (thread) is essentially free.
 
 ## Caveats / next steps
 
