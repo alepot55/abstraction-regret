@@ -10,12 +10,13 @@ abstract: >-
   workload needs. Instantiated on finite automata across two faces (control-flow-bound NFA
   simulation, memory-bound DFA simulation) and a paradigm axis (CUDA and NVIDIA Warp on the
   thread-SIMT side, Triton and Gluon on the tile/SPMD side), with a CPU reference oracle that
-  every GPU kernel is validated bit-for-bit against and a falsifiable Triton/Gluon control.
+  every GPU kernel is validated bit-for-bit against.
 type: software
 authors:
   - family-names: Potenza
     given-names: Alessandro
     email: ap.alessandro.potenza@gmail.com
+    orcid: "https://orcid.org/0009-0004-6106-139X"
 version: 0.1.0
 license: MIT
 repository-code: "https://github.com/alepot55/abstraction-regret"
@@ -43,4 +44,6 @@ preferred-citation:
       given-names: Alessandro
   collection-title: "2026 IEEE High Performance Extreme Computing Conference (HPEC)"
   year: 2026
-  # Add doi: and pages: once the IEEE Xplore record is live.
+  start: 1
+  end: 7
+  doi: 10.1109/HPEC72120.2026.11802060

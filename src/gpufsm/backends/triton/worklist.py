@@ -1,6 +1,6 @@
 """Triton ``worklist`` technique — the work-efficient kernel (<=64 states).
 
-Proof that Triton *can* express the active-set algorithm, unlike Gluon: iterate only
+Proof that Triton *can* express the active-set algorithm: iterate only
 the set bits via ``libdevice.ffs`` inside a data-dependent ``while``, with a
 frontier-based epsilon closure. That matters for the thesis, because it separates
 expressiveness from efficiency: Triton expresses the right algorithm and still pays a

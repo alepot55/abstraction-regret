@@ -91,7 +91,7 @@ compares two raw Triton kernels that are not automata at all.
 | Shared-memory working set is inert (0.99-1.10x) | `python scripts/bench_worklist_shared.py` | `paper/data/worklist_shared_rtx4070.csv` |
 | Correct and measured on six real ANMLZoo families | `python scripts/run_anmlzoo.py` | `paper/data/real_automata_throughput_rtx4070.csv` |
 | Cross-architecture: the 2x2 and the knee hold on an A100 | `python scripts/second_gpu.py --profile rich` | `paper/data/{regret_a100,dfa_knee*}.csv` |
-| Gluon cannot express the kernel (falsifiable) | `python scripts/gluon_probe.py` | exit 0 confirmed, 1 falsified, 2 inconclusive, 3 skipped |
+| Gluon compiles a scalar loop with loaded bounds, and refuses one loop per lane (no GPU) | `python scripts/gluon_probe.py` | exit 0 as listed, 1 different, 3 skipped |
 | Nsight counters corroborate the bound diagnosis | `ncu` over `scripts/profile_target.py`, see `docs/PROFILING.md` | `paper/data/nsight_rtx4070.csv` |
 
 Figures depend only on committed CSVs, so the paper rebuilds deterministically. The sweep and

@@ -36,10 +36,11 @@ The same automaton, in the same CSR representation, executed by:
 | CPU reference (`gpufsm.reference`) | — | the correctness oracle |
 | CPU bit-packed (`gpufsm.core.bitmap`) | — | the executable spec of the packed GPU kernels |
 
-Gluon is the control that turns an observation into an attribution. It shares Triton's compiler
-stack and only *adds* layout and shared-memory control, removing no tuning lever. If the
-binding constraint were "Triton was not tuned or laid out well", Gluon could express the kernel.
-It cannot (`scripts/gluon_probe.py`), so the constraint is the paradigm.
+Gluon is the control inside the tile paradigm. It shares Triton's compiler stack and is written at
+a lower level. In the paper its NFA kernel takes 2.7 times as long as CUDA, against 6 to 8 for
+Triton: going down a level recovers part of the distance and not all of it. What neither can write
+is a loop of its own for each lane of a tile (`scripts/gluon_probe.py`). An earlier version of this
+page said that Gluon cannot express the kernel at all, which was wrong.
 
 Within each DSL the *technique* varies — full-scan dense, bit-packed, multi-stream, the
 shared-CSR and async-transfer ablations, the work-efficient worklist family — and the best is

@@ -8,10 +8,10 @@ Memory-Layout Limits of GPU DSLs on Irregular Automata* (IEEE HPEC 2026). Compan
 ## Abstract
 
 The artifact is this repository: a registry-based framework with a CPU reference oracle, GPU
-backends (CUDA, Triton, NVIDIA Warp), a Gluon expressibility probe, the versioned result CSVs
+backends (CUDA, Triton, NVIDIA Warp), a Gluon compile probe, the versioned result CSVs
 and the figure generator. It regenerates every figure from committed data with one command and
-no GPU, validates every registered kernel bit-for-bit against the oracle, and runs the
-falsifiable Triton/Gluon control. The GPU portion runs on any CUDA device; results in the paper
+no GPU, validates every registered kernel bit-for-bit against the oracle, and compiles the
+Gluon probe. The GPU portion runs on any CUDA device; results in the paper
 are from an RTX 4070 (sm_89), cross-validated on an A100-80GB.
 
 ## Check-list
@@ -58,7 +58,7 @@ python scripts/ablate_scalar_control.py  # the causal tile-vs-scalar cliff
 python scripts/regret_multiseed.py       # multi-seed robustness
 python scripts/run_anmlzoo.py            # six real automata, oracle-gated
 python scripts/second_gpu.py --profile rich   # cross-architecture re-run
-python scripts/gluon_probe.py            # 0 confirmed, 1 falsified, 2 inconclusive, 3 skipped
+python scripts/gluon_probe.py            # no GPU: 0 as listed, 1 different, 3 skipped
 python scripts/dfa_latch_control.py      # the DFA latch control (docs/THREATS.md); run on an A100
 ```
 
@@ -72,7 +72,7 @@ python scripts/dfa_latch_control.py      # the DFA latch control (docs/THREATS.m
 | technique sweep | Triton 6-8x slower than CUDA at equal algorithm; Warp near parity |
 | DFA sweep | CUDA and Warp rise then fall with table size; Triton flat at 29-32 Gbps |
 | cost model | per-backend fit: <1% error at n=256, 20-60% at n=32/64 (launch overhead); predictive for CUDA, not for Triton |
-| `gluon_probe.py` | exit 0 with "confirmed - no scalar element load" |
+| `gluon_probe.py` | exit 0: `scalar-loop` compiles, `tile-store` and `lane-loop` are refused |
 
 ## Evaluating this artifact honestly
 
