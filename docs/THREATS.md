@@ -262,11 +262,17 @@ a profiler's output into a plotting schema. Which ones, and what the hand step d
 `num_warps` is never set in `src/gpufsm/backends/triton/`, so every Triton program gets four warps,
 and in these kernels all four repeat the work of one text. Gluon was run with one. Part of the
 distance between the two is therefore the number of warps and not the language. What is needed is
-the technique sweep on Triton with `num_warps=1`.
+the technique sweep on Triton with `num_warps=1`. The techniques `multistream_1warp`,
+`worklist_1warp` and `gather_1warp` are that, and `scripts/after_paper.py` measures them
+([`AFTER_THE_PAPER.md`](AFTER_THE_PAPER.md)). It has not run on a GPU yet.
+
+The same page has a stronger form of this objection. A Triton tile can hold 32 texts, one per
+lane, instead of one text repeated by every lane. The paper did not try it.
 
 ## 13. The Gluon kernel and its CSV are not in this repository — **open**
 
 The 2.7 of Gluon is from Table II of the paper and cannot be measured again from here. The pages
 that said Gluon cannot express the kernel were corrected in December 2026, and
 `scripts/gluon_probe.py` now shows, without a GPU, which loops Gluon compiles
-([`DSL_EXPRESSIVENESS.md`](DSL_EXPRESSIVENESS.md)).
+([`DSL_EXPRESSIVENESS.md`](DSL_EXPRESSIVENESS.md)). `backends/triton/gluon.py` has two new kernels for
+the same algorithm. They are not the one of the paper, and have no time yet.

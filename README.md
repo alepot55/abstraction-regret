@@ -271,8 +271,10 @@ A new kernel is one module with one `@register(Kind, Backend, "name")` line. It 
 
 </details>
 
-Later work: [triton-perlane-retire](https://github.com/alepot55/triton-perlane-retire), a compiler pass that lets
-each thread of a Triton tile leave a loop on its own.
+Later work, outside the paper: Triton and Gluon kernels that follow one text per lane, as a CUDA thread does
+([`docs/AFTER_THE_PAPER.md`](docs/AFTER_THE_PAPER.md)), and
+[triton-perlane-retire](https://github.com/alepot55/triton-perlane-retire), a compiler pass that lets each lane
+leave a loop on its own. Their times are not measured yet.
 
 ## Cite
 

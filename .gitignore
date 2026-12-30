@@ -37,3 +37,4 @@ paper/data/cross_arch/*
 .DS_Store
 .idea/
 .vscode/
+results/

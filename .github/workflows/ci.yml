@@ -76,6 +76,23 @@ jobs:
           pip install triton==3.5.1
           python scripts/gluon_probe.py
 
+  after-the-paper:
+    name: Kernels written after the paper, run on the CPU
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Compiled to PTX and executed one warp at a time by tests/ptx_warp.py: no GPU.
+      - name: Compare the verdicts with the reference
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install triton==3.9.0 pytest-xdist -e ".[dev]"
+          pytest tests/test_lanes.py -q -n auto
+
   cuda-syntax:
     name: CUDA sources compile
     runs-on: ubuntu-latest

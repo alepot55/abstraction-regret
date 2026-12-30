@@ -132,6 +132,8 @@ class TritonMultistreamExecutor:
     def __init__(self, nfa: NFA, technique: str = "multistream") -> None:
         self.nfa = nfa
         self.technique = technique
+        # Empty for every number of the paper: Triton then takes 4 warps. See THREATS.md, 12.
+        self.launch_options: dict[str, int] = {}
         self._nwords = words_for(nfa.num_states)
         self._dev = torch.device("cuda")
         self._csr = DeviceCSR(nfa, self._dev)
@@ -170,6 +172,7 @@ class TritonMultistreamExecutor:
                 NWORDS=int(self._nwords),
                 ANY_ID=int(ANY_SYMBOL),
                 USES_ANY=bool(self.nfa.uses_any_symbol),
+                **self.launch_options,
             )
         )
         return batch_results(flags.cpu().numpy(), lens.cpu().numpy(), kernel_ms, transfer_ms)
