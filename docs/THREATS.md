@@ -257,16 +257,24 @@ The A100 cross-architecture files and the Nsight counters were transcribed from 
 a profiler's output into a plotting schema. Which ones, and what the hand step did, is in
 [`../paper/data/README.md`](../paper/data/README.md).
 
-## 12. Triton runs with its default of 4 warps — **open**
+## 12. Triton runs with its default of 4 warps — **measured, after the paper**
 
 `num_warps` is never set in `src/gpufsm/backends/triton/`, so every Triton program gets four warps,
 and in these kernels all four repeat the work of one text. Gluon was run with one. Part of the
-distance between the two is therefore the number of warps and not the language. What is needed is
-the technique sweep on Triton with `num_warps=1`.
+distance between the two is therefore the number of warps and not the language. The techniques `multistream_1warp`,
+`worklist_1warp` and `gather_1warp` are that, and `scripts/after_paper.py` measures them
+([`AFTER_THE_PAPER.md`](AFTER_THE_PAPER.md)). On an L4 the NFA scan goes from 6.2 to 6.7 times CUDA
+to 2.5 to 2.7, on an A100 from 2.6 to 3.0 to 1.1 to 1.3. Still to run on the RTX 4070.
+
+The same page has a stronger form of this objection. A Triton tile can hold 32 texts, one per
+lane, instead of one text repeated by every lane. The paper did not try it. The scan is then at 1.9
+on the L4 and at 1.6 to 1.9 on the A100: most of the distance that the paper measures on the NFA is
+the way the kernel is written.
 
 ## 13. The Gluon kernel and its CSV are not in this repository — **open**
 
 The 2.7 of Gluon is from Table II of the paper and cannot be measured again from here. The pages
 that said Gluon cannot express the kernel were corrected in December 2026, and
 `scripts/gluon_probe.py` now shows, without a GPU, which loops Gluon compiles
-([`DSL_EXPRESSIVENESS.md`](DSL_EXPRESSIVENESS.md)).
+([`DSL_EXPRESSIVENESS.md`](DSL_EXPRESSIVENESS.md)). `backends/triton/gluon.py` has two new kernels for
+the same algorithm. They are not the one of the paper. With one text per program the first is at 1.8 times CUDA on an L4.

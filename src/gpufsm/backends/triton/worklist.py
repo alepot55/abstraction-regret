@@ -122,6 +122,8 @@ class TritonWorklistExecutor:
             )
         self.nfa = nfa
         self.technique = technique
+        # Empty for every number of the paper: Triton then takes 4 warps. See THREATS.md, 12.
+        self.launch_options: dict[str, int] = {}
         self._dev = torch.device("cuda")
         self._csr = DeviceCSR(nfa, self._dev)
         self._accept_word = accept_bitmask(nfa)
@@ -150,6 +152,7 @@ class TritonWorklistExecutor:
                 int(self.nfa.start_state),
                 ANY_ID=int(ANY_SYMBOL),
                 USES_ANY=bool(self.nfa.uses_any_symbol),
+                **self.launch_options,
             )
         )
         return batch_results(flags.cpu().numpy(), lens.cpu().numpy(), kernel_ms, transfer_ms)

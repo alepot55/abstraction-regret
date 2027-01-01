@@ -52,6 +52,8 @@ class TritonDFAExecutor:
     def __init__(self, dfa: DFA, technique: str = "gather") -> None:
         self.dfa = dfa
         self.technique = technique
+        # Empty for every number of the paper: Triton then takes 4 warps. See THREATS.md, 12.
+        self.launch_options: dict[str, int] = {}
         self._dev = torch.device("cuda")
         self._trans = torch.as_tensor(dfa.trans, device=self._dev)
         self._accept = torch.as_tensor(dfa.accept.astype(np.int32), device=self._dev)
@@ -78,6 +80,7 @@ class TritonDFAExecutor:
                 int(self.dfa.start_state),
                 flags,
                 lens,
+                **self.launch_options,
             )
         )
         return batch_results(flags.cpu().numpy(), lens.cpu().numpy(), kernel_ms, transfer_ms)

@@ -69,6 +69,10 @@ So the limit is narrower than this page claimed. A Gluon program can follow the 
 scalar program. It cannot give each lane of a tile its own loop, which is what a CUDA or Warp
 thread does. CI runs the probe on the version of the paper, 3.5.1.
 
+What it can do, tried on Triton 3.9.0, is one loop for the tile that goes on while any lane has work,
+`while gl.max(active) > 0`, with a mask. `gluon_lanes` is written that way. The lanes leave it together
+([`AFTER_THE_PAPER.md`](AFTER_THE_PAPER.md)).
+
 The kernel behind the 2.7 and its CSV are not in this repository.
 
 ## What follows

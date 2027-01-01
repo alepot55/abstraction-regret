@@ -98,12 +98,31 @@ bytes, where CUDA and Warp stop and the Triton kernel does not. When no text mat
 within 13 percent of each other, so the DFA is no evidence that writing for a tile costs time. The NFA is. This
 control ran after the paper, on an A100 and not yet on the RTX 4070.
 
+### After the paper: most of the NFA gap is one text for 128 threads
+
+A Triton kernel of the paper gives one text to a program, and its 128 threads repeat the same work. A CUDA
+thread has a text of its own. Written with one text per lane, the same algorithm comes much closer:
+
+| NFA scan, 2,048 texts | NVIDIA L4 | A100 |
+| --- | --- | --- |
+| Triton, the kernel of the paper | 6.2 to 6.7 | 2.6 to 3.0 |
+| the same on one warp | 2.5 to 2.7 | 1.1 to 1.3 |
+| Triton, one text per lane | 1.9 | 1.6 to 1.9 |
+| the same, each lane with its own exit | 1.5 | 1.2 to 1.4 |
+
+Time relative to CUDA, with 32 and 64 states. The last row needs a compiler pass,
+[triton-perlane-retire](https://github.com/alepot55/triton-perlane-retire). So the 6 to 8 of the paper is the
+price of the scalar program, which is the natural one to write, and not the best Triton can do. With
+16,384 texts the kernel of the paper is 38 to 43 times slower than CUDA on the L4, and one text per lane 1.7.
+The worklist closes less, to 2.5 to 4.1.
+
+Measured in January 2027, not yet on the RTX 4070. All the numbers, the DFA and Gluon are in
+[`docs/AFTER_THE_PAPER.md`](docs/AFTER_THE_PAPER.md). The data and the kernels of the paper are as they were.
+
 ## Limits
 
-- **Triton's defaults.** A Triton program gets 4 warps, and in these kernels all four repeat the work of one
-  text. With one warp the worklist kernel runs
-  [2.8 to 3.7 times faster](https://alepot55.github.io/alepot55/projects/gpufsm/). That measurement is not in
-  this repository.
+- **Triton's defaults.** A Triton program gets 4 warps, and in the kernels of the paper all four repeat the work
+  of one text. The section above measures what that costs.
 - **Small automata.** On the NFA, Warp and Gluon were compared at up to 64 states and Triton at up to 500.
 - **Not a fast engine.** On six real automata from ANMLZoo, with up to 48,005 states, the best kernel does
   0.003 to 4.5 gigabits per second. The study measures a ratio at a fixed algorithm.
@@ -140,7 +159,8 @@ control ran after the paper, on an A100 and not yet on the RTX 4070.
     languages.
 11. **Four CSVs were condensed by hand** from the output of a script or of the profiler.
     [`paper/data/README.md`](paper/data/README.md) says which, and what the hand did.
-12. **Triton runs with its default of 4 warps.** `num_warps` is never set in `src/gpufsm/backends/triton/`. Open.
+12. **Triton runs with its default of 4 warps,** and every warp repeats the work of one text. Measured after the
+    paper on an L4 and an A100, still to run on the RTX 4070.
 13. **The Gluon kernel and its CSV are missing here.** Open.
 
 </details>
@@ -271,8 +291,10 @@ A new kernel is one module with one `@register(Kind, Backend, "name")` line. It 
 
 </details>
 
-Later work: [triton-perlane-retire](https://github.com/alepot55/triton-perlane-retire), a compiler pass that lets
-each thread of a Triton tile leave a loop on its own.
+Later work, outside the paper: Triton and Gluon kernels that follow one text per lane, as a CUDA thread does
+([`docs/AFTER_THE_PAPER.md`](docs/AFTER_THE_PAPER.md)), and
+[triton-perlane-retire](https://github.com/alepot55/triton-perlane-retire), a compiler pass that lets each lane
+leave a loop on its own.
 
 ## Cite
 
